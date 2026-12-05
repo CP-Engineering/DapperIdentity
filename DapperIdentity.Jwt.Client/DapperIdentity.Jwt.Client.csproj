@@ -47,4 +47,9 @@
     <ProjectReference Include="..\DapperIdentity.Abstractions\DapperIdentity.Abstractions.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- For JwtAuthClient.CreateHttpClient, the seam the tests use to stand in for the network. -->
+    <InternalsVisibleTo Include="DapperIdentity.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -411,7 +412,19 @@ public class JwtAuthController : ControllerBase
         }
         */
 
-        var principal = _tokenService.GetPrincipalFromExpiredToken2(tokenDto.Token);
+        // ValidateToken throws on a token it cannot read: a bad signature, a wrong algorithm, or
+        // something that is not a JWT at all. Uncaught, that answered 500, which a browser client
+        // could not tell from the server being down. It is a refusal like the others below.
+        // SecurityTokenMalformedException derives from ArgumentException, not SecurityTokenException.
+        ClaimsPrincipal? principal;
+        try
+        {
+            principal = _tokenService.GetPrincipalFromExpiredToken2(tokenDto.Token);
+        }
+        catch (Exception ex) when (ex is SecurityTokenException or ArgumentException)
+        {
+            return BadRequest("Invalid access token or refresh token");
+        }
         if (principal is null)
         {
             return BadRequest("Invalid access token or refresh token");

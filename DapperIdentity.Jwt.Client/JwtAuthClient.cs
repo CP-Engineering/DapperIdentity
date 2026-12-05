@@ -24,6 +24,12 @@ namespace CPE.DapperIdentity.Jwt.Client
         /// <summary>Base address of the authentication server.</summary>
         public Uri Endpoint { get; set; }
 
+        /// <summary>
+        /// Makes the HttpClient for <see cref="RefreshToken"/>. A test seam: tests swap in a
+        /// client over a handler of their own to simulate the network.
+        /// </summary>
+        internal Func<HttpClient> CreateHttpClient { get; set; } = () => new HttpClient();
+
         private readonly ILogger<JwtAuthClient>? _logger;
 
         /// <summary>Reads the auth server address from configuration.</summary>
@@ -86,10 +92,18 @@ namespace CPE.DapperIdentity.Jwt.Client
 
         /// <summary>Exchanges an expiring token pair for a fresh one.</summary>
         /// <param name="refreshObject">The current access token and refresh token.</param>
-        /// <returns>A result carrying new tokens, or the reason there are none.</returns>
+        /// <returns>
+        /// A result carrying new tokens, or the reason there are none. A request that gets no
+        /// answer is <see cref="AuthFailure.Unreachable"/>, not an exception.
+        /// </returns>
+        /// <remarks>
+        /// This runs inside the HTTP interceptor, before the app's own request. An exception here
+        /// used to fail that request as if the device were offline. Unreachable is not
+        /// InvalidCredentials, so <c>JwtWasmClient.RefreshToken</c> keeps the stored tokens.
+        /// </remarks>
         public async Task<AuthResult> RefreshToken(RefreshTokenDto refreshObject)
         {
-            using (var client = new HttpClient())
+            using (var client = CreateHttpClient())
             {
                 client.BaseAddress = Endpoint;
 
@@ -98,13 +112,25 @@ namespace CPE.DapperIdentity.Jwt.Client
                 var req = new HttpRequestMessage(HttpMethod.Post, "api/jwtauth/refresh");
                 req.Content = bodyContent;
 
-                var authResult = await client.SendAsync(req);
-                if (!authResult.IsSuccessStatusCode)
+                HttpResponseMessage authResult;
+                string authContent;
+                try
                 {
-                    return AuthResult.Failed(ClassifyStatus(authResult.StatusCode, "refresh"));
+                    authResult = await client.SendAsync(req);
+                    if (!authResult.IsSuccessStatusCode)
+                    {
+                        return AuthResult.Failed(ClassifyStatus(authResult.StatusCode, "refresh"));
+                    }
+
+                    authContent = await authResult.Content.ReadAsStringAsync();
+                }
+                // No caller token is passed in, so a TaskCanceledException is HttpClient's timeout.
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    _logger?.LogWarning(ex, "The refresh request to {Endpoint} did not complete.", Endpoint);
+                    return AuthResult.Failed(AuthFailure.Unreachable);
                 }
 
-                var authContent = await authResult.Content.ReadAsStringAsync();
                 return ToAuthResult(authContent, "refresh");
             }
         }
