@@ -139,6 +139,39 @@ public sealed class JwtAuthControllerTests : IClassFixture<SqliteSchemaFixture>
         Assert.IsType<BadRequestObjectResult>(refused.Result);
     }
 
+    [Fact]
+    public async Task A_refresh_with_a_broken_signature_gets_the_same_400_as_the_other_refusals()
+    {
+        using var h = new Harness(_fixture.ConnectionString);
+        var user = await h.CreateAsync();
+        var first = (AuthResponse)Assert.IsType<OkObjectResult>(
+            (await h.Controller.Authenticate(new AuthRequest { Email = user.Email, Password = Password })).Result).Value!;
+
+        // Swap the signature for one of the same length that cannot match. The refresh token
+        // stays valid, so only the unreadable access token can cause the refusal.
+        var parts = first.Token!.Split('.');
+        parts[2] = new string(parts[2].Select(c => c == 'A' ? 'B' : 'A').ToArray());
+        var broken = string.Join('.', parts);
+
+        // Until 2026-12-05 ValidateToken's exception escaped the endpoint, which answered 500.
+        var refused = await h.Controller.Refresh(new RefreshTokenDto { Token = broken, RefreshToken = first.RefreshToken });
+
+        Assert.Equal("Invalid access token or refresh token", Assert.IsType<BadRequestObjectResult>(refused.Result).Value);
+    }
+
+    [Fact]
+    public async Task A_refresh_with_a_token_that_is_not_a_jwt_gets_400()
+    {
+        using var h = new Harness(_fixture.ConnectionString);
+        var user = await h.CreateAsync();
+        var first = (AuthResponse)Assert.IsType<OkObjectResult>(
+            (await h.Controller.Authenticate(new AuthRequest { Email = user.Email, Password = Password })).Result).Value!;
+
+        var refused = await h.Controller.Refresh(new RefreshTokenDto { Token = "not-a-jwt", RefreshToken = first.RefreshToken });
+
+        Assert.Equal("Invalid access token or refresh token", Assert.IsType<BadRequestObjectResult>(refused.Result).Value);
+    }
+
     private sealed class NoMail : IAuthEmailSender
     {
         public Task SendEmailAsync(string email, string subject, string htmlMessage) => Task.CompletedTask;

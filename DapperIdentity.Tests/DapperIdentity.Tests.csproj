@@ -23,6 +23,7 @@
     <ProjectReference Include="..\DapperIdentity.Stores\DapperIdentity.Stores.csproj" />
     <ProjectReference Include="..\DapperIdentity.Jwt.Server\DapperIdentity.Jwt.Server.csproj" />
     <ProjectReference Include="..\DapperIdentity.Cookies.Server\DapperIdentity.Cookies.Server.csproj" />
+    <ProjectReference Include="..\DapperIdentity.Jwt.Client\DapperIdentity.Jwt.Client.csproj" />
   </ItemGroup>
 
 </Project>

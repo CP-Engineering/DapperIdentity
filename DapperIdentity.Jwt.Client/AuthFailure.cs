@@ -24,4 +24,10 @@ public enum AuthFailure
     /// or JSON carrying no access token.
     /// </summary>
     MalformedResponse,
+
+    /// <summary>
+    /// The request never got an answer: the network failed, the host could not be reached, or the
+    /// request timed out. Says nothing about the credentials, so stored tokens should be kept.
+    /// </summary>
+    Unreachable,
 }
